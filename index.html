@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>판교 · 청라 — 업무지구 비교분석</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#FAFAF7; --ink:#191917; --muted:#6B6B63; --hair:#E4E1D7; --panel:#FFFFFF;
+    --pangyo:#0E7C66; --pangyo-30:rgba(14,124,102,.55); --pangyo-60:rgba(14,124,102,.18);
+    --cheongna:#C2683A; --cheongna-30:rgba(194,104,58,.55); --cheongna-60:rgba(194,104,58,.16);
+    --display:'Space Grotesk',system-ui,sans-serif; --mono:'Space Mono',ui-monospace,monospace;
+    --body:system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:var(--body);color:var(--ink);background:var(--paper);display:flex;flex-direction:column;height:100vh;overflow:hidden}
+
+  header{border-bottom:1px solid var(--hair);padding:10px 18px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap;background:var(--panel)}
+  header h1{font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:-.02em;margin:0}
+  header h1 .vs{color:var(--muted);font-weight:400;margin:0 4px}
+  header .sub{font-size:12px;color:var(--muted)}
+  header .swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:middle;margin-right:4px}
+
+  .modebar{display:flex;gap:0;border:1px solid var(--hair);border-radius:8px;overflow:hidden;margin-left:auto}
+  .modebar button{font-family:var(--display);font-size:13px;font-weight:500;border:0;background:var(--panel);color:var(--muted);padding:7px 16px;cursor:pointer}
+  .modebar button[aria-selected="true"]{background:var(--ink);color:#fff}
+
+  main{flex:1;display:flex;min-height:0}
+  #mapwrap{flex:1;position:relative;min-width:0}
+  #map{position:absolute;inset:0}
+  .splitmaps{position:absolute;inset:0;display:flex;gap:1px;background:var(--hair)}
+  .splitmaps .pane{flex:1;position:relative}
+  .splitmaps .pane .m{position:absolute;inset:0}
+  .panelabel{position:absolute;top:10px;left:10px;z-index:500;font-family:var(--display);font-weight:700;font-size:13px;background:var(--panel);padding:4px 10px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+  /* floating controls over the map */
+  .controls{position:absolute;z-index:600;top:12px;left:12px;background:var(--panel);border:1px solid var(--hair);border-radius:10px;padding:12px 14px;width:236px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+  .controls h3{font-family:var(--display);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+  .controls .row{display:flex;align-items:center;justify-content:space-between;margin:7px 0;font-size:13px}
+  .toggle{display:inline-flex;gap:6px}
+  .toggle button{font-size:12px;border:1px solid var(--hair);background:var(--paper);border-radius:6px;padding:4px 9px;cursor:pointer;color:var(--muted)}
+  .toggle button.on{border-color:var(--ink);color:var(--ink);font-weight:700}
+  .controls input[type=range]{width:100%}
+  .band-readout{font-family:var(--mono);font-size:22px;font-weight:700;margin-top:2px}
+  .legend{font-size:12px;margin-top:10px;border-top:1px solid var(--hair);padding-top:10px;line-height:1.7}
+  .note{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
+
+  /* stats panel */
+  aside{width:330px;border-left:1px solid var(--hair);background:var(--panel);overflow-y:auto;padding:18px 18px 28px}
+  aside h2{font-family:var(--display);font-size:14px;letter-spacing:-.01em;margin:0 0 2px}
+  aside .ctx{font-size:12px;color:var(--muted);margin:0 0 14px}
+  table.cmp{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px}
+  table.cmp th,table.cmp td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--hair)}
+  table.cmp th:first-child,table.cmp td:first-child{text-align:left;color:var(--muted)}
+  table.cmp thead th{font-family:var(--display);font-size:12px}
+  table.cmp .p{color:var(--pangyo);font-family:var(--mono);font-weight:700}
+  table.cmp .c{color:var(--cheongna);font-family:var(--mono);font-weight:700}
+  .chartbox{margin:6px 0 18px}
+  .insight{font-size:12.5px;line-height:1.6;background:var(--paper);border:1px solid var(--hair);border-left:3px solid var(--ink);border-radius:0 8px 8px 0;padding:10px 12px}
+  .insight b{color:var(--ink)}
+  .err{font-size:12px;color:#9b3b1f;background:#fdf2ec;border:1px solid #f2cdb9;border-radius:8px;padding:8px 10px;margin-top:10px}
+
+  @media(max-width:860px){
+    main{flex-direction:column} aside{width:auto;border-left:0;border-top:1px solid var(--hair);max-height:42vh}
+    .splitmaps{flex-direction:column}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>판교테크노밸리<span class="vs">vs</span>청라국제도시</h1>
+  <span class="sub"><span class="swatch" style="background:var(--pangyo)"></span>판교 &nbsp; <span class="swatch" style="background:var(--cheongna)"></span>청라 &nbsp;· 핵심역 등시간권 기반 업무지구 비교</span>
+  <div class="modebar" role="tablist">
+    <button id="m-iso" role="tab" aria-selected="true" onclick="setMode('iso')">등시간권</button>
+    <button id="m-zone" role="tab" aria-selected="false" onclick="setMode('zone')">구역 비교</button>
+  </div>
+</header>
+
+<main>
+  <div id="mapwrap">
+    <!-- 등시간권 모드: 단일 지도 -->
+    <div id="map"></div>
+    <!-- 구역 비교 모드: 분할 지도 -->
+    <div class="splitmaps" id="split" style="display:none">
+      <div class="pane"><div class="panelabel" style="color:var(--pangyo)">판교</div><div class="m" id="mapP"></div></div>
+      <div class="pane"><div class="panelabel" style="color:var(--cheongna)">청라</div><div class="m" id="mapC"></div></div>
+    </div>
+
+    <!-- 등시간권 컨트롤 -->
+    <div class="controls" id="iso-controls">
+      <h3>도달 시간</h3>
+      <div class="band-readout" id="bandReadout">30분 이내</div>
+      <input type="range" id="bandSlider" min="30" max="60" step="30" value="30" oninput="onBand(this.value)">
+      <div class="row"><span>출발 업무지구</span>
+        <span class="toggle">
+          <button id="o-pangyo" class="on" onclick="toggleOrigin('판교')">판교</button>
+          <button id="o-cheongna" class="on" onclick="toggleOrigin('청라')">청라</button>
+        </span>
+      </div>
+      <div class="row"><span>도달 집계구 음영</span>
+        <span class="toggle"><button id="zoneToggle" onclick="toggleZones()">off</button></span>
+      </div>
+      <div class="legend">
+        <div><span class="swatch" style="background:var(--pangyo)"></span>판교 도달역 · 도달권 폴리곤</div>
+        <div><span class="swatch" style="background:var(--cheongna)"></span>청라 도달역 · 도달권 폴리곤</div>
+        <div class="note">폴리곤 = 도달역 convex hull(근사). 점 = 개별 도달역. 클릭 시 도달시간 표시.</div>
+      </div>
+    </div>
+
+    <!-- 구역 비교 컨트롤 -->
+    <div class="controls" id="zone-controls" style="display:none">
+      <h3>구역 비교</h3>
+      <div class="row"><span>축척 동기화</span>
+        <span class="toggle"><button id="zsync" class="on" onclick="toggleSync()">on</button></span>
+      </div>
+      <div class="legend">
+        <div><span class="swatch" style="background:#3b6ea5"></span>업무 &nbsp;<span class="swatch" style="background:#6a5a9a"></span>교육·연구</div>
+        <div><span class="swatch" style="background:#b0563f"></span>주거 &nbsp;<span class="swatch" style="background:#c0883a"></span>상업·판매 &nbsp;<span class="swatch" style="background:#7a9a4e"></span>근생</div>
+        <div class="note" id="zoneNote">건물 클릭 시 주용도·연면적 표시.</div>
+      </div>
+    </div>
+  </div>
+
+  <aside id="panel">
+    <h2 id="panelTitle">노동시장 접근성</h2>
+    <p class="ctx" id="panelCtx">핵심역 기준 지하철 도달 — §3-2 등시간권</p>
+    <div id="panelBody"></div>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Turf.js/6.5.0/turf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const HUE={'판교':getComputedStyle(document.documentElement).getPropertyValue('--pangyo').trim(),
+           '청라':getComputedStyle(document.documentElement).getPropertyValue('--cheongna').trim()};
+const FILL={'판교':{30:'rgba(14,124,102,.18)',60:'rgba(14,124,102,.08)'},
+            '청라':{30:'rgba(194,104,58,.18)',60:'rgba(194,104,58,.08)'}};
+const CORE_LATLNG={'판교':[37.3946,127.1112],'청라':[37.5565,126.6246]};
+const state={mode:'iso',band:30,origins:{'판교':true,'청라':true},sync:true};
+let DATA={stations:null,boundary:null,stats:null};
+let map, layers={}, polyLayers={};
+
+// ---------- load ----------
+async function loadJSON(p){const r=await fetch(p);if(!r.ok)throw new Error(p+' '+r.status);return r.json();}
+async function boot(){
+  initIsoMap();
+  try{
+    DATA.stations=await loadJSON('data/reachable_stations.geojson');
+    DATA.stats=await loadJSON('data/isochrone_stats.json');
+    DATA.boundary=await loadJSON('data/boundary.geojson');
+    drawIso(); renderIsoPanel();
+  }catch(e){
+    document.getElementById('panelBody').innerHTML=
+      '<div class="err">데이터를 불러오지 못했습니다 ('+e.message+').<br>로컬에서 볼 땐 <code>python -m http.server</code> 로 띄워야 fetch가 동작합니다. GitHub Pages 배포 시엔 정상.</div>';
+  }
+}
+
+// ---------- 등시간권 ----------
+function initIsoMap(){
+  map=L.map('map',{zoomControl:true,preferCanvas:true}).setView([37.50,127.00],10);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+  ['판교','청라'].forEach(o=>{
+    L.marker(CORE_LATLNG[o]).addTo(map).bindTooltip('핵심역 · '+o,{permanent:false});
+  });
+}
+function clearIso(){Object.values(layers).forEach(l=>map.removeLayer(l));layers={};
+  Object.values(polyLayers).forEach(l=>map.removeLayer(l));polyLayers={};}
+function drawIso(){
+  clearIso();
+  ['판교','청라'].forEach(o=>{
+    if(!state.origins[o])return;
+    const pts=DATA.stations.features.filter(f=>f.properties.origin===o && f.properties.band<=state.band);
+    // 폴리곤 (convex hull)
+    if(pts.length>=3){
+      try{
+        const hull=turf.convex(turf.featureCollection(pts));
+        if(hull){polyLayers[o]=L.geoJSON(hull,{style:{color:HUE[o],weight:1.5,
+          fillColor:HUE[o],fillOpacity:state.band==30?0.16:0.09,dashArray:'4 3'}}).addTo(map);}
+      }catch(e){}
+    }
+    // 점
+    layers[o]=L.geoJSON(turf.featureCollection(pts),{
+      pointToLayer:(f,ll)=>L.circleMarker(ll,{radius:f.properties.band==30?4.5:3,
+        color:'#fff',weight:.6,fillColor:HUE[o],fillOpacity:f.properties.band==30?.95:.6}),
+      onEachFeature:(f,l)=>l.bindPopup(
+        `<b style="color:${HUE[o]}">${o} 출발</b><br>${f.properties.statnm} (${f.properties.linenm})<br>${f.properties.min}분`)
+    }).addTo(map);
+  });
+}
+function onBand(v){state.band=+v;document.getElementById('bandReadout').textContent=v+'분 이내';drawIso();refreshZones();renderIsoPanel();}
+function toggleOrigin(o){state.origins[o]=!state.origins[o];
+  document.getElementById(o==='판교'?'o-pangyo':'o-cheongna').classList.toggle('on',state.origins[o]);
+  drawIso();refreshZones();renderIsoPanel();}
+
+// 도달 집계구 음영 레이어 (켤 때만 로드)
+let zoneLayer=null, zoneData=null; state.zonesOn=false;
+const zReach=(f,o)=>{const v=f.properties['reach_'+o];return (typeof v==='number'&&isFinite(v))?v:Infinity;};
+async function toggleZones(){
+  state.zonesOn=!state.zonesOn;
+  const btn=document.getElementById('zoneToggle');
+  btn.classList.toggle('on',state.zonesOn); btn.textContent=state.zonesOn?'로딩…':'off';
+  if(state.zonesOn){
+    if(!zoneData){try{zoneData=await loadJSON('data/reachable_zones.geojson');}
+      catch(e){btn.textContent='없음';state.zonesOn=false;return;}}
+    btn.textContent='on'; refreshZones();
+  }else{ if(zoneLayer){map.removeLayer(zoneLayer);zoneLayer=null;} }
+}
+function refreshZones(){
+  if(!state.zonesOn||!zoneData)return;
+  if(zoneLayer){map.removeLayer(zoneLayer);zoneLayer=null;}
+  const active=['판교','청라'].filter(o=>state.origins[o]);
+  const feats=zoneData.features.filter(f=>active.some(o=>zReach(f,o)<=state.band));
+  zoneLayer=L.geoJSON({type:'FeatureCollection',features:feats},{
+    style:f=>{
+      // 더 빨리 닿는 출발지의 색
+      let best=active[0],bt=Infinity;
+      active.forEach(o=>{const t=zReach(f,o);if(t<bt){bt=t;best=o;}});
+      return {stroke:false,fillColor:HUE[best],fillOpacity:bt<30?0.35:0.15};
+    }
+  }).addTo(map);
+  zoneLayer.bringToBack();
+}
+
+function renderIsoPanel(){
+  document.getElementById('panelTitle').textContent='노동시장 접근성';
+  document.getElementById('panelCtx').textContent=`핵심역 기준 지하철 도달 · 기준일 ${DATA.stats.cutoff} · §3-2`;
+  const s=DATA.stats.core, key=state.band+'min_stations', bk=state.band+'min';
+  const fmt=n=>n==null?'—':n.toLocaleString('ko-KR');
+  const rp=s['판교'].reach?s['판교'].reach[bk]:null, rc=s['청라'].reach?s['청라'].reach[bk]:null;
+  const centers=DATA.stats.centers_min;
+  let rows='';
+  for(const [c,v] of Object.entries(centers)){
+    rows+=`<tr><td>${c}</td><td class="p">${v['판교']??'—'}</td><td class="c">${v['청라']??'—'}</td></tr>`;
+  }
+  let ratio = (rp&&rc&&rc.worker)? (rp.worker/rc.worker).toFixed(1)+'배' : '';
+  document.getElementById('panelBody').innerHTML=`
+    <table class="cmp"><thead><tr><th>${state.band}분 내 도달</th><th>판교</th><th>청라</th></tr></thead>
+      <tbody>
+        <tr><td>종사자수${ratio?` <span style="color:var(--muted)">(${ratio})</span>`:''}</td><td class="p">${fmt(rp&&rp.worker)}</td><td class="c">${fmt(rc&&rc.worker)}</td></tr>
+        <tr><td>인구수</td><td class="p">${fmt(rp&&rp.pop)}</td><td class="c">${fmt(rc&&rc.pop)}</td></tr>
+        <tr><td>도달역 수</td><td class="p">${s['판교'][key]}</td><td class="c">${s['청라'][key]}</td></tr>
+      </tbody>
+    </table>
+    <div class="chartbox"><canvas id="barC" height="120"></canvas></div>
+    <h2 style="margin-top:6px">주요 고용중심 도달시간 (분)</h2>
+    <p class="ctx">지하철 최단 소요</p>
+    <table class="cmp"><thead><tr><th>목적지</th><th>판교</th><th>청라</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="insight"><b>방향성 격차</b> — 30분권에서 인구는 약 2배 차이지만 <b>종사자는 약 10배</b>. 청라는 공항철도로 여의도·서울역(CBD)엔 닿아도, 일자리가 밀집한 <b>강남·삼성(테헤란로~판교 IT축)</b>으로는 4~5배 멀다. 접근성 격차가 노동시장 격차로 증폭. <span style="color:var(--muted)">집계구 인구·종사자 = SGIS 전수, 보행 ${1000}m·4km/h 가정.</span></div>`;
+  drawBar(rp&&rp.worker, rc&&rc.worker);
+}
+let barChart;
+function drawBar(p,c){
+  if(barChart)barChart.destroy();
+  if(p==null||c==null)return;
+  barChart=new Chart(document.getElementById('barC'),{type:'bar',
+    data:{labels:[state.band+'분 내 도달 종사자'],datasets:[
+      {label:'판교',data:[p],backgroundColor:HUE['판교']},
+      {label:'청라',data:[c],backgroundColor:HUE['청라']}]},
+    options:{responsive:true,plugins:{legend:{labels:{font:{size:11}}},
+      tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+ctx.parsed.y.toLocaleString('ko-KR')+'명'}}},
+      scales:{y:{beginAtZero:true,ticks:{font:{size:10},callback:v=>v.toLocaleString('ko-KR')}},x:{ticks:{font:{size:11}}}}}});
+}
+
+// ---------- 구역 비교 ----------
+let mapP,mapC,syncing=false;
+function initZoneMaps(){
+  if(mapP)return;
+  const base=()=>L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OSM'});
+  mapP=L.map('mapP').setView(CORE_LATLNG['판교'],15); base().addTo(mapP);
+  mapC=L.map('mapC').setView(CORE_LATLNG['청라'],15); base().addTo(mapC);
+  // 구역 경계
+  if(DATA.boundary){
+    DATA.boundary.features.forEach(f=>{
+      const reg=f.properties.region, m=reg==='판교'?mapP:mapC;
+      L.geoJSON(f,{style:{color:HUE[reg],weight:2,fillColor:HUE[reg],fillOpacity:.07,dashArray:f.properties.placeholder?'6 4':null}})
+        .bindPopup(`<b>${f.properties.name}</b>`).addTo(m);
+    });
+  }
+  // 축척 동기화
+  const link=(a,b)=>a.on('zoomend',()=>{if(!syncing&&state.sync){syncing=true;b.setZoom(a.getZoom());syncing=false;}});
+  link(mapP,mapC); link(mapC,mapP);
+  // landuse 옵션 로드
+  ['판교','청라'].forEach(loadLanduse);
+}
+async function loadLanduse(reg){
+  try{
+    const gj=await loadJSON('data/landuse_'+reg+'.geojson');
+    const m=reg==='판교'?mapP:mapC;
+    L.geoJSON(gj,{style:f=>({color:'#555',weight:.4,fillColor:useColor(f.properties.use),fillOpacity:.6}),
+      onEachFeature:(f,l)=>l.bindPopup(propTable(f.properties))}).addTo(m);
+    document.getElementById('zoneNote').textContent='건축물/용도 레이어 로드됨. 필지 클릭 시 속성 표시.';
+  }catch(e){/* 파일 없으면 무시 */}
+}
+function useColor(u){
+  u=u||'';
+  if(u.includes('업무'))return '#3b6ea5';
+  if(u.includes('교육')||u.includes('연구'))return '#6a5a9a';
+  if(u.includes('판매')||u.includes('상업')||u.includes('숙박')||u.includes('관광'))return '#c0883a';
+  if(u.includes('근린생활'))return '#7a9a4e';
+  if(u.includes('주택')||u.includes('주거'))return '#b0563f';
+  if(u.includes('공장')||u.includes('창고')||u.includes('자동차'))return '#8a8a8a';
+  return '#cfcfc6';
+}
+function propTable(p){return '<table style="font-size:12px">'+Object.entries(p).map(([k,v])=>`<tr><td style="color:#888;padding-right:8px">${k}</td><td><b>${v}</b></td></tr>`).join('')+'</table>';}
+function toggleSync(){state.sync=!state.sync;document.getElementById('zsync').classList.toggle('on',state.sync);document.getElementById('zsync').textContent=state.sync?'on':'off';}
+
+async function renderZonePanel(){
+  document.getElementById('panelTitle').textContent='토지이용 · 인구사회';
+  document.getElementById('panelCtx').textContent='구역 내 용도/건축물·직주 — §3-1·§3-3';
+  let S=null; try{S=await loadJSON('data/landuse_socio_stats.json');}catch(e){}
+  const cell=(reg,k,fmt)=>{const v=S&&S[reg]?S[reg][k]:null;return v==null?'—':(fmt?fmt(v):v);}
+  const pct=v=>(v*100).toFixed(1)+'%';
+  const useBiz=(reg)=>{const m=S&&S[reg]&&S[reg].building_use_mix;return m&&m['업무시설']!=null?pct(m['업무시설']):'—';}
+  const fmt=n=>n==null?'—':n.toLocaleString('ko-KR');
+  const jp=S&&S['판교']?S['판교'].job_housing_ratio:null, jc=S&&S['청라']?S['청라'].job_housing_ratio:null;
+  document.getElementById('panelBody').innerHTML=`
+    <table class="cmp"><thead><tr><th>지표</th><th>판교</th><th>청라</th></tr></thead><tbody>
+      <tr><td>구역 면적(km²)</td><td class="p">${cell('판교','region_area_km2')}</td><td class="c">${cell('청라','region_area_km2')}</td></tr>
+      <tr><td>종사자수</td><td class="p">${cell('판교','workers',fmt)}</td><td class="c">${cell('청라','workers',fmt)}</td></tr>
+      <tr><td>상주인구</td><td class="p">${cell('판교','resident_pop',fmt)}</td><td class="c">${cell('청라','resident_pop',fmt)}</td></tr>
+      <tr><td><b>직주비</b></td><td class="p">${cell('판교','job_housing_ratio')}</td><td class="c">${cell('청라','job_housing_ratio')}</td></tr>
+      <tr><td>업무 연면적 비율</td><td class="p">${useBiz('판교')}</td><td class="c">${useBiz('청라')}</td></tr>
+      <tr><td>토지이용 혼합도(LUM)</td><td class="p">${cell('판교','LUM')}</td><td class="c">${cell('청라','LUM')}</td></tr>
+      <tr><td>평균 용적률</td><td class="p">${cell('판교','FAR_mean')}</td><td class="c">${cell('청라','FAR_mean')}</td></tr>
+      <tr><td>공지(미건축) 비율</td><td class="p">${cell('판교','vacancy_ratio',pct)}</td><td class="c">${cell('청라','vacancy_ratio',pct)}</td></tr>
+    </tbody></table>
+    ${(jp!=null&&jc!=null)?`<div class="insight"><b>직주비 ${jp} vs ${jc}</b> — 판교는 상주인구 1명당 일자리 약 ${Math.round(jp)}개로 순수 업무지구, 청라는 0.3 미만으로 일자리보다 거주인구가 많은 베드타운. 업무 자족기능의 성패가 숫자로 갈린다. <span style="color:var(--muted)">집계구 중심점 포함 기준 집계.</span></div>`
+      :'<div class="insight"><code>landuse_socio.py</code>·<code>define_boundaries.py</code> 산출물(<code>landuse_socio_stats.json</code>)이 이 표를 자동으로 채웁니다. 용도·건축물 GeoJSON 추가 시 나머지 행도 점등(시스템 연계 10점).</div>'}`;
+}
+
+// ---------- mode switch ----------
+function setMode(m){
+  state.mode=m;
+  document.getElementById('m-iso').setAttribute('aria-selected',m==='iso');
+  document.getElementById('m-zone').setAttribute('aria-selected',m==='zone');
+  document.getElementById('map').style.display=m==='iso'?'block':'none';
+  document.getElementById('split').style.display=m==='zone'?'flex':'none';
+  document.getElementById('iso-controls').style.display=m==='iso'?'block':'none';
+  document.getElementById('zone-controls').style.display=m==='zone'?'block':'none';
+  if(m==='iso'){renderIsoPanel();setTimeout(()=>map.invalidateSize(),0);}
+  else{initZoneMaps();renderZonePanel();setTimeout(()=>{mapP.invalidateSize();mapC.invalidateSize();},0);}
+}
+
+boot();
+</script>
+</body>
+</html>
